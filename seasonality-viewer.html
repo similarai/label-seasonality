@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Label Seasonality Viewer</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-primary: #0d1117;
+      --bg-secondary: #161b22;
+      --bg-tertiary: #21262d;
+      --border: #30363d;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --accent: #58a6ff;
+      --accent-dim: #388bfd33;
+      --green: #3fb950;
+      --orange: #d29922;
+      --red: #f85149;
+    }
+
+    body {
+      font-family: 'IBM Plex Sans', -apple-system, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .controls {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-group label {
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    select, input[type="number"], input[type="text"] {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      padding: 8px 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-primary);
+      min-width: 160px;
+    }
+
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    input[type="number"] {
+      width: 80px;
+      min-width: 80px;
+    }
+
+    .chart-container {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .chart-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .chart-stats {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    #chart-wrapper {
+      position: relative;
+      height: 400px;
+    }
+
+    .table-container {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .table-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .table-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 12px 20px;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    th:hover {
+      color: var(--text-secondary);
+    }
+
+    th.sorted {
+      color: var(--accent);
+    }
+
+    td {
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: var(--bg-tertiary);
+    }
+
+    .label-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .label-color {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .num {
+      font-family: 'JetBrains Mono', monospace;
+      text-align: right;
+    }
+
+    .sparkline {
+      width: 120px;
+      height: 24px;
+    }
+
+    .sparkline polyline {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.5;
+    }
+
+    .peak-indicator {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      background: var(--bg-tertiary);
+    }
+
+    .empty-state {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .view-toggle {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-tertiary);
+      padding: 4px;
+      border-radius: 6px;
+    }
+
+    .view-toggle button {
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 12px;
+      padding: 6px 12px;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .view-toggle button:hover {
+      color: var(--text-primary);
+    }
+
+    .view-toggle button.active {
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Label Seasonality</h1>
+      <span class="subtitle">workspace:931 · twinkl.co.uk · 2025-12-29 to 2026-05-04</span>
+    </header>
+
+    <div class="controls">
+      <div class="control-group">
+        <label>Label Group</label>
+        <select id="label-group">
+          <option value="event">event (top 20 labels)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label>Top N Labels</label>
+        <input type="number" id="top-n" value="15" min="1" max="100">
+      </div>
+
+      <div class="control-group">
+        <label>Filter Labels</label>
+        <input type="text" id="filter" placeholder="e.g. easter, christmas">
+      </div>
+
+      <div class="control-group">
+        <label>View</label>
+        <div class="view-toggle">
+          <button class="active" data-view="chart">Chart</button>
+          <button data-view="table">Table</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-container" id="chart-view">
+      <div class="chart-header">
+        <span class="chart-title">Weekly Impressions by Label</span>
+        <span class="chart-stats" id="chart-stats">Showing 15 of 6,935 labels</span>
+      </div>
+      <div id="chart-wrapper">
+        <canvas id="seasonality-chart"></canvas>
+      </div>
+    </div>
+
+    <div class="table-container hidden" id="table-view">
+      <div class="table-header">
+        <span class="table-title">All Labels (sorted by total impressions)</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th data-sort="name">Label</th>
+            <th data-sort="total" class="sorted">Total Impr ↓</th>
+            <th data-sort="peak">Peak Week</th>
+            <th data-sort="peak-value">Peak Value</th>
+            <th>Trend</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // Real data from Twinkl UK GSC (workspace 931)
+    const SEASONALITY_DATA = {
+      event: {
+        weeks: ["12-29", "01-05", "01-12", "01-19", "01-26", "02-02", "02-09", "02-16", "02-23", "03-02", "03-09", "03-16", "03-23", "03-30", "04-06", "04-13", "04-20", "04-27", "05-04"],
+        labels: [
+          { name: "easter", data: [2429.7, 4006.2, 3848.0, 4610.4, 4218.3, 4319.4, 4247.3, 4542.4, 5767.7, 6547.2, 8660.1, 16522.5, 21432.9, 14850.1, 6179.4, 5116.8, 4632.7, 4286.8, 583.7], total: 120795.6 },
+          { name: "christmas", data: [12024.2, 17930.7, 15995.0, 19171.6, 15758.6, 15145.3, 15345.6, 16169.2, 17363.9, 18037.0, 16193.0, 26933.1, 18295.1, 13843.9, 17982.9, 15545.9, 14681.5, 13665.7, 1903.1], total: 301985.3 },
+          { name: "halloween", data: [3117.6, 4121.8, 4209.3, 5213.5, 4095.2, 4435.3, 3949.2, 4454.8, 4549.1, 5242.8, 5174.6, 7450.2, 4987.0, 4366.3, 4816.1, 4493.3, 4356.8, 4082.1, 594.6], total: 87709.6 },
+          { name: "valentine's day", data: [1106.2, 1567.2, 1732.5, 2225.8, 2213.0, 3077.4, 5274.1, 1673.1, 1867.0, 1755.3, 2042.5, 2804.4, 1813.7, 1647.0, 2197.5, 1872.3, 1802.8, 1676.4, 218.3], total: 38564.5 },
+          { name: "mother's day", data: [877.8, 1252.7, 1188.0, 1757.9, 1815.1, 1819.1, 1665.1, 1542.8, 1968.0, 2349.1, 4136.3, 2109.6, 1562.6, 1490.9, 1690.4, 1604.3, 1560.2, 1801.4, 279.3], total: 32470.6 },
+          { name: "ramadan", data: [982.7, 2053.2, 1308.3, 1467.7, 1594.4, 1924.2, 2162.2, 3243.2, 2527.5, 1581.8, 1591.6, 2002.6, 1020.0, 856.6, 1008.7, 852.3, 886.2, 900.7, 140.9], total: 28104.8 },
+          { name: "birthday", data: [894.5, 1020.7, 1118.9, 1455.7, 1299.7, 1556.2, 1377.8, 1047.8, 1414.0, 1674.5, 2018.8, 2242.8, 1656.8, 1394.1, 1615.8, 1392.2, 1285.4, 1252.2, 155.6], total: 25868.5 },
+          { name: "chinese new year", data: [751.1, 1239.7, 1220.3, 1477.6, 1662.4, 1776.6, 1823.4, 1982.1, 1605.1, 1198.4, 1245.3, 1598.9, 1268.8, 1049.9, 1270.9, 1196.0, 1173.6, 1023.5, 154.5], total: 24718.1 },
+          { name: "father's day", data: [727.5, 1200.0, 1157.9, 1727.4, 1674.6, 1403.3, 1253.8, 1124.0, 1272.8, 1380.0, 1505.3, 1909.9, 1178.4, 1093.6, 1455.9, 1291.4, 1122.1, 1022.3, 150.3], total: 23650.5 },
+          { name: "back to school", data: [497.8, 942.9, 917.5, 1309.8, 1117.9, 1252.1, 1080.6, 926.8, 1129.4, 1442.6, 1553.6, 2088.2, 1722.8, 1369.9, 1432.0, 1249.8, 1169.9, 1063.1, 141.2], total: 21408.9 },
+          { name: "earth day", data: [399.7, 659.6, 630.1, 802.1, 759.8, 915.9, 819.9, 817.9, 1262.4, 969.2, 1077.5, 1418.9, 1378.5, 1019.9, 1437.9, 1612.2, 1758.3, 1016.3, 107.3], total: 18863.4 },
+          { name: "bonfire night", data: [645.5, 862.8, 900.8, 1175.2, 1013.3, 962.3, 888.1, 879.2, 1032.6, 1176.8, 1143.9, 1534.7, 1063.6, 1005.1, 1116.1, 1147.7, 1051.4, 961.0, 126.4], total: 18686.5 },
+          { name: "diwali", data: [587.7, 875.4, 879.6, 1031.6, 1097.1, 1109.2, 971.3, 951.2, 1109.5, 1219.3, 1100.0, 1593.1, 1068.2, 703.5, 951.0, 895.6, 931.7, 761.1, 108.5], total: 17944.6 },
+          { name: "st. patrick's day", data: [238.7, 503.9, 490.5, 704.0, 620.7, 671.7, 592.9, 612.0, 900.2, 1038.8, 1990.2, 4208.1, 763.2, 752.6, 810.4, 759.5, 727.1, 620.5, 98.7], total: 16103.7 },
+          { name: "baby shower", data: [218.3, 313.1, 409.3, 526.0, 639.2, 565.2, 622.0, 960.5, 1176.0, 1373.3, 991.2, 1504.7, 1212.6, 743.7, 781.9, 1375.4, 1115.4, 1233.4, 190.1], total: 15951.3 },
+          { name: "eid", data: [422.9, 576.9, 474.9, 684.7, 684.8, 885.2, 734.4, 833.5, 837.2, 994.3, 1338.4, 4073.9, 832.4, 647.9, 789.7, 572.3, 558.9, 505.7, 60.2], total: 15508.2 },
+          { name: "red nose day", data: [459.1, 501.2, 503.9, 527.4, 537.7, 492.4, 336.0, 348.9, 457.3, 967.4, 1350.9, 2581.5, 642.6, 795.3, 1005.2, 1068.3, 912.2, 922.1, 84.2], total: 13493.6 },
+          { name: "thanksgiving", data: [542.1, 606.7, 680.9, 678.8, 679.7, 769.9, 734.4, 436.9, 593.4, 551.0, 559.8, 859.9, 776.1, 741.8, 1011.1, 840.5, 702.1, 638.6, 96.0], total: 12499.7 },
+          { name: "eid al-fitr", data: [262.7, 331.8, 323.2, 516.7, 501.6, 563.8, 488.0, 601.8, 633.6, 782.5, 988.6, 3015.6, 643.1, 546.4, 658.3, 525.5, 505.1, 501.6, 64.1], total: 11954.0 },
+          { name: "st. david's day", data: [165.8, 252.1, 319.2, 383.6, 370.2, 337.4, 444.8, 491.0, 1114.0, 619.3, 442.8, 449.3, 424.4, 483.3, 387.4, 406.7, 354.5, 3690.9, 725.9], total: 11862.6 }
+        ]
+      }
+    };
+
+    function getData(labelGroup) {
+      const groupData = SEASONALITY_DATA[labelGroup];
+      if (!groupData) return [];
+
+      return groupData.labels.map(label => {
+        const peakIdx = label.data.indexOf(Math.max(...label.data));
+        return {
+          name: label.name,
+          data: label.data,
+          total: label.total,
+          peak: peakIdx,
+          peakValue: label.data[peakIdx]
+        };
+      });
+    }
+
+    // Color palette - distinct, colorblind-friendly
+    const colors = [
+      '#58a6ff', '#f778ba', '#7ee787', '#ffa657', '#a5d6ff',
+      '#d2a8ff', '#79c0ff', '#ffc658', '#ff7b72', '#56d4dd',
+      '#e3b341', '#8b949e', '#bc8cff', '#39d353', '#db61a2',
+      '#f0883e', '#58a6ff', '#3fb950', '#f85149', '#a371f7'
+    ];
+
+    let chart = null;
+    let currentData = [];
+    let weeks = [];
+
+    function initWeeks(labelGroup) {
+      const groupData = SEASONALITY_DATA[labelGroup];
+      weeks = groupData ? groupData.weeks : [];
+    }
+
+    function updateChart() {
+      const labelGroup = document.getElementById('label-group').value;
+      const topN = parseInt(document.getElementById('top-n').value) || 15;
+      const filter = document.getElementById('filter').value.toLowerCase();
+
+      initWeeks(labelGroup);
+      currentData = getData(labelGroup);
+
+      // Filter
+      let filtered = currentData;
+      if (filter) {
+        const terms = filter.split(',').map(t => t.trim());
+        filtered = currentData.filter(d =>
+          terms.some(t => d.name.toLowerCase().includes(t))
+        );
+      }
+
+      // Sort by total and take top N
+      filtered.sort((a, b) => b.total - a.total);
+      const display = filtered.slice(0, topN);
+
+      document.getElementById('chart-stats').textContent =
+        `Showing ${display.length} of ${currentData.length} labels`;
+
+      const datasets = display.map((label, i) => ({
+        label: label.name,
+        data: label.data,
+        borderColor: colors[i % colors.length],
+        backgroundColor: colors[i % colors.length] + '20',
+        tension: 0.3,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+      }));
+
+      if (chart) {
+        chart.data.labels = weeks;
+        chart.data.datasets = datasets;
+        chart.update();
+      } else {
+        const ctx = document.getElementById('seasonality-chart').getContext('2d');
+        chart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: weeks,
+            datasets: datasets
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
+            plugins: {
+              legend: {
+                position: 'right',
+                labels: {
+                  color: '#8b949e',
+                  font: { family: 'JetBrains Mono', size: 11 },
+                  boxWidth: 12,
+                  padding: 8
+                }
+              },
+              tooltip: {
+                backgroundColor: '#21262d',
+                titleColor: '#e6edf3',
+                bodyColor: '#8b949e',
+                borderColor: '#30363d',
+                borderWidth: 1,
+                titleFont: { family: 'JetBrains Mono', size: 12 },
+                bodyFont: { family: 'JetBrains Mono', size: 11 },
+                padding: 12,
+                callbacks: {
+                  label: ctx => `${ctx.dataset.label}: ${ctx.raw.toLocaleString()}`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: '#21262d' },
+                ticks: {
+                  color: '#6e7681',
+                  font: { family: 'JetBrains Mono', size: 10 }
+                }
+              },
+              y: {
+                grid: { color: '#21262d' },
+                ticks: {
+                  color: '#6e7681',
+                  font: { family: 'JetBrains Mono', size: 10 },
+                  callback: v => v >= 1000 ? (v/1000).toFixed(0) + 'k' : v
+                }
+              }
+            }
+          }
+        });
+      }
+
+      updateTable(filtered);
+    }
+
+    function createSparkline(data) {
+      const max = Math.max(...data);
+      const min = Math.min(...data);
+      const range = max - min || 1;
+      const width = 120;
+      const height = 24;
+      const padding = 2;
+
+      const points = data.map((v, i) => {
+        const x = padding + (i / (data.length - 1)) * (width - 2 * padding);
+        const y = height - padding - ((v - min) / range) * (height - 2 * padding);
+        return `${x},${y}`;
+      }).join(' ');
+
+      return `<svg class="sparkline" viewBox="0 0 ${width} ${height}">
+        <polyline points="${points}"/>
+      </svg>`;
+    }
+
+    function updateTable(data) {
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = data.map((label, i) => `
+        <tr>
+          <td class="label-name">
+            <span class="label-color" style="background:${colors[i % colors.length]}"></span>
+            ${label.name}
+          </td>
+          <td class="num">${label.total.toLocaleString()}</td>
+          <td><span class="peak-indicator">W${label.peak + 1} (${weeks[label.peak]})</span></td>
+          <td class="num">${label.peakValue.toLocaleString()}</td>
+          <td>${createSparkline(label.data)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Event listeners
+    document.getElementById('label-group').addEventListener('change', updateChart);
+    document.getElementById('top-n').addEventListener('change', updateChart);
+    document.getElementById('filter').addEventListener('input',
+      debounce(updateChart, 300)
+    );
+
+    document.querySelectorAll('.view-toggle button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.view-toggle button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const view = btn.dataset.view;
+        document.getElementById('chart-view').classList.toggle('hidden', view !== 'chart');
+        document.getElementById('table-view').classList.toggle('hidden', view !== 'table');
+      });
+    });
+
+    function debounce(fn, delay) {
+      let timeout;
+      return (...args) => {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => fn(...args), delay);
+      };
+    }
+
+    // Init
+    updateChart();
+  </script>
+</body>
+</html>
